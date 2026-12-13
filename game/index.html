@@ -126,8 +126,8 @@
   <header>
     <div>
       <h1><span class="lantern">Lantern</span> Maze <span class="moon">&#9790;</span></h1>
-      <p class="tag">Carry the light through the hedge-dark. Find the golden key, wake the braziers,
-         dodge the shadow wisps, and escape through the vermilion gate.</p>
+      <p class="tag">Carry the light through the hedge-dark. Find the golden key, wake the braziers, flare your lantern
+         to stun the shadow wisps, and escape through the vermilion gate.</p>
     </div>
     <div class="badge">Offline &middot; No downloads</div>
   </header>
@@ -157,8 +157,8 @@
                every path you uncover. Find the golden key, light braziers to push back the dark,
                gather fireflies — and do not let the shadow wisps touch your light.</p>
             <div class="how"><span>&#128273; Golden key opens the gate</span><span>&#128293; Braziers reveal the map</span>
-              <span>&#128123; Wisps cost a heart + 10s</span><span>&#10024; Fireflies = bonus</span></div>
-            <p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows &middot; click a lit path to walk there &middot; swipe on touch</p>
+              <span>&#128123; Wisps cost a heart + 10s</span><span>&#10024; Fireflies = bonus</span><span>&#128293; F = lantern flare stuns wisps</span><span>&#10024; H = golden hint trail</span></div>
+            <p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows &middot; <kbd>Shift</kbd> dash &middot; <kbd>F</kbd> flare &middot; <kbd>H</kbd> hint &middot; click a lit path to walk there</p>
             <button class="primary" id="overlayButton">Light the lantern</button>
           </div>
         </div>
@@ -169,6 +169,8 @@
         <button id="pauseBtn">Pause</button>
         <button id="restartBtn">Restart level</button>
         <button id="newBtn">New maze</button>
+        <button id="flareBtn">Flare (F) &times;3</button>
+        <button id="hintBtn">Hint trail (H) &times;3</button>
         <button id="soundBtn" aria-pressed="true">Sound: on</button>
       </div>
     </section>
@@ -189,6 +191,7 @@
       <p class="keys">
         Move <kbd>&uarr;</kbd><kbd>&larr;</kbd><kbd>&darr;</kbd><kbd>&rarr;</kbd> / <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><br>
         Pause <kbd>P</kbd> &middot; Restart <kbd>R</kbd> &middot; Sound <kbd>M</kbd><br>
+        <kbd>Shift</kbd> dash &middot; <kbd>F</kbd> flare &middot; <kbd>H</kbd> hint<br>
         Mouse: click any explored path and the lantern-bearer will walk there.
       </p>
       <div class="dpad" aria-label="On-screen movement controls">
@@ -204,7 +207,7 @@
 
 <script>
 "use strict";
-/* Lantern Maze v3 — an original, dependency-free indie maze game.
+/* Lantern Maze v4 — an original, dependency-free indie maze game.
    Procedural perfect mazes (recursive backtracker), BFS placement so the
    key / gate / fireflies / braziers are always reachable, wandering shadow
    wisps, lightable braziers, fog of war, a filling explorer's map, smooth
@@ -216,7 +219,7 @@ const mini = document.getElementById("minimap");
 const mctx = mini.getContext("2d");
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
-const TILE = 46;                       /* world pixels per tile; camera follows */
+const TILE = 40;                       /* world pixels per tile; camera follows */
 const dark = document.createElement("canvas");
 dark.width = canvas.width; dark.height = canvas.height;
 const dctx = dark.getContext("2d");
@@ -254,6 +257,7 @@ let startTile={x:1,y:1}, gate={x:1,y:1}, keyTile={x:1,y:1};
 let fireflies=new Set(), braziers=new Map(), wisps=[];
 let explored=new Set(), trail=new Set(), particles=[], motes=[], popups=[], petals=[];
 let combo=0, comboUntil=0;
+let flares=3, hints=3, hintUntil=0, hintPath=[], flareUntil=0, wispStunUntil=0, dashHeld=false;
 let hasKey=false, steps=0, collected=0, score=0, hearts=3, invulnUntil=0, hurtFlash=0;
 let playing=false, paused=false, won=false;
 let startTime=0, elapsedBeforePause=0, finalTime=0;
@@ -341,13 +345,14 @@ function setupLevel(index,keepScore){
   player={x:1,y:1,px:1,py:1,face:1,moving:0};
   cam={x:1,y:1};
   explored=new Set(); trail=new Set([keyOf(1,1)]); particles=[]; popups=[]; combo=0; comboUntil=0;
+  flares=3; hints=3; hintUntil=0; hintPath=[]; flareUntil=0; wispStunUntil=0;
   petals=Array.from({length:42},()=>({x:rng(),y:rng(),s:2.4+rng()*4.2,p:rng()*9,v:.014+rng()*.03}));
   motes=Array.from({length:46},()=>({x:rng(),y:rng(),s:.4+rng()*1.4,p:rng()*9}));
   hasKey=false; steps=0; collected=0; hearts=3; won=false; paused=false; invulnUntil=0; hurtFlash=0;
   pathQueue=[]; moveAnim=null; heldDir=null;
   elapsedBeforePause=0; startTime=performance.now(); finalTime=0;
   if(!keepScore) score=0;
-  reveal(1,1,4.6); updateHud();
+  reveal(1,1,5.4); updateHud();
   $("objective").innerHTML="<strong>Objective:</strong> find the golden key in a dead end. Light braziers to reveal the map; avoid the wisps.";
 }
 function reveal(cx,cy,R){
@@ -425,7 +430,7 @@ function tryStep(dx,dy){
   if(!isFloor(nx,ny)){sfx.bump();return false;}
   moveAnim={fromX:player.x,fromY:player.y,toX:nx,toY:ny,t:0};
   player.x=nx; player.y=ny; steps++;
-  trail.add(keyOf(nx,ny)); reveal(nx,ny,4.6); sfx.step(); updateHud();
+  trail.add(keyOf(nx,ny)); reveal(nx,ny,5.4); sfx.step(); updateHud();
   onEnterTile(nx,ny);
   return true;
 }
@@ -434,7 +439,7 @@ function onEnterTile(x,y){
   if(fireflies.has(k)){fireflies.delete(k);collected++;sfx.fly();
     burst(x,y,"#8ff7e8",22,1.7,.8,3); addScore(100,x,y,"Firefly gathered"); updateHud();}
   if(braziers.has(k)&&!braziers.get(k)){
-    braziers.set(k,true); sfx.fire(); reveal(x,y,6.2);
+    braziers.set(k,true); sfx.fire(); reveal(x,y,7);
     burst(x,y,"#ffab4a",34,2.1,1,3.6);
     addScore(75,x,y,"Brazier lit — the map remembers more"); updateHud();}
   if(!hasKey&&x===keyTile.x&&y===keyTile.y){
@@ -447,17 +452,50 @@ function onEnterTile(x,y){
     else{toast("The gate is locked. Find the golden key.");sfx.bump();}
   }
 }
+function useFlare(){
+  if(!playing||paused||won)return;
+  if(flares<=0){toast("No flares left — light a brazier for light.");sfx.bump();return;}
+  flares--; const now=performance.now();
+  flareUntil=now+2800; wispStunUntil=now+3400; reveal(player.x,player.y,8.6);
+  burst(player.x,player.y,"#ffcf7a",64,3.4,1.2,4);
+  burst(player.x,player.y,"#fff3d0",30,2.2,.9,3);
+  sfx.fire(); tone(1047,.4,"triangle",.05,.08); tone(1568,.5,"sine",.04,.18);
+  toast("Lantern flare! The wisps are stunned — run!  ("+flares+" left)");
+  updateHud();
+}
+function useHint(){
+  if(!playing||paused||won)return;
+  if(hints<=0){toast("No hint trails left this garden.");sfx.bump();return;}
+  hints--; score=Math.max(0,score-30);
+  const target=hasKey?gate:keyTile;
+  hintPath=bfsPath(player.x,player.y,target.x,target.y);
+  hintUntil=performance.now()+4600;
+  tone(784,.25,"triangle",.045); tone(1175,.35,"triangle",.04,.1);
+  toast("A golden trail shows the way to the "+(hasKey?"gate":"key")+"  ("+hints+" hints left)");
+  updateHud();
+}
 function winLevel(){
   finalTime=currentElapsed(); won=true; playing=false;
   const par=LEVELS[levelIndex].cols*LEVELS[levelIndex].rows;
   const stars=steps<=par*1.2&&hearts===3?3:steps<=par*1.8?2:1;
   score+=Math.max(100,950-Math.floor(finalTime/1000)*4-steps*2)+hearts*60;
+  let bestNote="";
+  try{
+    const all=JSON.parse(localStorage.getItem("lanternMazeBest")||"{}");
+    const prev=all[levelIndex];
+    if(!prev||finalTime<prev.time||score>prev.score){
+      all[levelIndex]={time:Math.min(finalTime,prev?prev.time:finalTime),
+        score:Math.max(score,prev?prev.score:0),stars:Math.max(stars,prev?prev.stars:0)};
+      localStorage.setItem("lanternMazeBest",JSON.stringify(all));
+      bestNote="  New best for this garden!";
+    }else bestNote="  Best here: "+fmt(prev.time)+" · "+prev.score+" pts.";
+  }catch(e){}
   sfx.win(); burst(gate.x,gate.y,"#ffd873",70,3,1.5,4); updateHud();
   const last=levelIndex>=LEVELS.length-1;
   setTimeout(()=>showOverlay(
     last?"Every gate is open.":"You escaped "+LEVELS[levelIndex].name+"!",
     "Time "+fmt(finalTime)+"  ·  "+steps+" steps  ·  "+collected+" fireflies  ·  "+
-    hearts+" hearts left  ·  score "+score+
+    hearts+" hearts left  ·  score "+score+bestNote+
     (last?". The garden sleeps, lit at last.":" The next garden is larger, darker — and the wisps are faster."),
     last?"Play again from level 1":"Enter level "+(levelIndex+2), stars,
     ()=>{hideOverlay();setupLevel(last?0:levelIndex+1,!last);startPlay();showBanner();}
@@ -481,6 +519,7 @@ function showBanner(){
 
 /* ---------- shadow wisps: wander, never block the only route ---------- */
 function updateWisps(dt,now){
+  if(now<wispStunUntil)return;   /* lantern flare holds the shadows still */
   for(const w of wisps){
     const dx=w.tx-w.px, dy=w.ty-w.py, d=Math.hypot(dx,dy);
     if(d<.03){
@@ -560,7 +599,7 @@ function drawBackground(now){
 
 function drawFloorTile(px,py,x,y,seen){
   const h1=hash(x,y),h2=hash(y,x+40);
-  const base=seen?(trail.has(keyOf(x,y))?"#5d4878":theme().floor):"#171233";
+  const base=seen?(trail.has(keyOf(x,y))?"#6a548c":theme().floor):"#2a2158";
   ctx.fillStyle=base;ctx.fillRect(px,py,TILE+1,TILE+1);
   if(!seen)return;
   /* cobblestones: varied rounded stones with top light and bottom shade */
@@ -592,8 +631,10 @@ function drawFloorTile(px,py,x,y,seen){
 
 function drawWallTile(px,py,x,y,seen,now){
   if(!seen){ /* faint silhouette so the maze shape reads in darkness */
-    ctx.fillStyle="#1d1850";ctx.fillRect(px,py,TILE+1,TILE+1);
-    ctx.fillStyle="rgba(120,140,230,.10)";ctx.fillRect(px,py,TILE,3);
+    ctx.fillStyle="#342a6e";ctx.fillRect(px,py,TILE+1,TILE+1);
+    ctx.fillStyle="rgba(150,170,255,.20)";ctx.fillRect(px,py,TILE,3);
+    ctx.fillStyle="rgba(90,200,170,.16)";
+    ctx.beginPath();ctx.arc(px+TILE*(.3+hash(x,y)*.4),py+TILE*.34,TILE*.17,0,7);ctx.fill();
     return;
   }
   const southFloor=isFloor(x,y+1);
@@ -900,7 +941,7 @@ function drawParticles(ox,oy){
 }
 function drawFog(ox,oy,now){
   dctx.clearRect(0,0,canvas.width,canvas.height);
-  dctx.fillStyle="rgba(6,4,22,.66)";dctx.fillRect(0,0,canvas.width,canvas.height);
+  dctx.fillStyle="rgba(8,6,28,.48)";dctx.fillRect(0,0,canvas.width,canvas.height);
   dctx.globalCompositeOperation="destination-out";
   const hole=(x,y,r,a)=>{
     const g=dctx.createRadialGradient(x,y,r*.12,x,y,r);
@@ -908,8 +949,9 @@ function drawFog(ox,oy,now){
     g.addColorStop(1,"rgba(0,0,0,0)");
     dctx.fillStyle=g;dctx.beginPath();dctx.arc(x,y,r,0,7);dctx.fill();};
   const flick=1+Math.sin(now/130)*.025+Math.sin(now/57)*.018;
-  hole(SX(ox,player.px)+TILE/2,SY(oy,player.py)+TILE/2,TILE*4.9*flick,1);
-  hole(SX(ox,gate.x)+TILE/2,SY(oy,gate.y)+TILE/2,TILE*2.5,.92);
+  hole(SX(ox,player.px)+TILE/2,SY(oy,player.py)+TILE/2,TILE*5.7*flick,1);
+  if(now<flareUntil)hole(SX(ox,player.px)+TILE/2,SY(oy,player.py)+TILE/2,TILE*9.2,.92);
+  hole(SX(ox,gate.x)+TILE/2,SY(oy,gate.y)+TILE/2,TILE*2.9,.92);
   for(const [k,lit] of braziers){if(!lit)continue;
     const [tx,ty]=k.split(",").map(Number);
     hole(SX(ox,tx)+TILE/2,SY(oy,ty)+TILE/2,TILE*3.1,.95);}
@@ -972,6 +1014,16 @@ function drawFog(ox,oy,now){
   beacon(gate.x,gate.y,hasKey?"rgba(143,247,232,.9)":"rgba(255,120,90,.9)","GATE");
   if(!hasKey&&explored.has(keyOf(keyTile.x,keyTile.y)))
     beacon(keyTile.x,keyTile.y,"rgba(255,233,94,.9)","KEY");
+  /* golden hint trail (H): dotted BFS route to the objective */
+  if(now<hintUntil&&hintPath.length){
+    ctx.save();ctx.shadowColor="#ffd873";ctx.shadowBlur=12;
+    hintPath.forEach(([hx,hy],i)=>{
+      const pulse=.55+.45*Math.sin(now/220-i*.7);
+      ctx.globalAlpha=Math.max(.25,pulse);
+      ctx.fillStyle=i%2?"#ffe95e":"#ffb347";
+      ctx.beginPath();ctx.arc(SX(ox,hx)+TILE/2,SY(oy,hy)+TILE/2,4.6,0,7);ctx.fill();
+    });ctx.restore();ctx.globalAlpha=1;
+  }
   /* floating score popups */
   ctx.textAlign="center";ctx.font="800 19px system-ui";
   for(const p of popups){
@@ -1026,9 +1078,12 @@ function updateHud(){
   $("flies").textContent=collected+" / "+LEVELS[levelIndex].flies;
   $("keyState").textContent=hasKey?"Gate open!":"Find key";
   $("keyState").style.color=hasKey?"#8ff7e8":"#ffd873";
+  $("flareBtn").textContent="Flare (F) \u00d7"+flares;
+  $("hintBtn").textContent="Hint trail (H) \u00d7"+hints;
 }
 let overlayAction=null;
 function showOverlay(title,text,button,stars,action){
+  $("toast").classList.remove("show");
   $("overlayTitle").textContent=title;$("overlayText").textContent=text;
   $("overlayButton").textContent=button;
   const st=$("overlayStars");st.hidden=!stars;
@@ -1060,10 +1115,15 @@ addEventListener("keydown",e=>{
   else if(e.code==="KeyP"||e.code==="Escape")togglePause();
   else if(e.code==="KeyR"){setupLevel(levelIndex,true);hideOverlay();startPlay();showBanner();}
   else if(e.code==="KeyM")toggleSound();
+  else if(e.code==="KeyF")useFlare();
+  else if(e.code==="KeyH")useHint();
+  else if(e.code==="ShiftLeft"||e.code==="ShiftRight")dashHeld=true;
+  else if(e.code==="Space"&&$("overlay").hidden){e.preventDefault();useFlare();}
   else if((e.code==="Space"||e.code==="Enter")&&!$("overlay").hidden){
     e.preventDefault();$("overlayButton").click();}
 });
-addEventListener("keyup",e=>{if(DIRS[e.code]&&heldDir===DIRS[e.code])heldDir=null;});
+addEventListener("keyup",e=>{if(DIRS[e.code]&&heldDir===DIRS[e.code])heldDir=null;
+  if(e.code==="ShiftLeft"||e.code==="ShiftRight")dashHeld=false;});
 function canvasTile(ev){
   const r=canvas.getBoundingClientRect(),{ox,oy}=camera();
   const cx=(ev.clientX-r.left)*canvas.width/r.width;
@@ -1111,13 +1171,15 @@ $("newBtn").addEventListener("click",()=>{
   rng=mulberry32((Date.now()%2147483647)^Math.floor(Math.random()*1e9));
   setupLevel(levelIndex,true);hideOverlay();startPlay();showBanner();toast("A new maze grows…");});
 $("soundBtn").addEventListener("click",toggleSound);
+$("flareBtn").addEventListener("click",useFlare);
+$("hintBtn").addEventListener("click",useHint);
 
 /* ---------- main loop: smooth movement, camera, wisps, particles ---------- */
 let last=performance.now();
 function frame(now){
   const dt=Math.min(50,now-last)/1000;last=now;
   if(moveAnim){
-    moveAnim.t+=dt/.118;
+    moveAnim.t+=dt/(dashHeld?.066:.112);
     const k=Math.min(1,moveAnim.t),ease=k*k*(3-2*k);
     player.px=moveAnim.fromX+(moveAnim.toX-moveAnim.fromX)*ease;
     player.py=moveAnim.fromY+(moveAnim.toY-moveAnim.fromY)*ease;
@@ -1144,9 +1206,20 @@ function frame(now){
 setupLevel(Math.max(0,Math.min(LEVELS.length-1,(Number(params.get("level"))||1)-1)),false);
 if(params.get("autostart")==="1"){
   hideOverlay();startPlay();showBanner();
-  const route=bfsPath(1,1,keyTile.x,keyTile.y).slice(0,34);
+  /* demo route: light the nearest brazier, gather a firefly, then key -> gate */
+  const nearest=(from,tiles)=>tiles.map(([x,y])=>[x,y,bfsPath(from[0],from[1],x,y).length])
+    .filter(([, ,d])=>d>0).sort((a,b)=>a[2]-b[2])[0];
+  let route=[], at=[1,1];
+  const braz=nearest(at,[...braziers.keys()].map(k=>k.split(",").map(Number)));
+  if(braz){route=route.concat(bfsPath(at[0],at[1],braz[0],braz[1]));at=[braz[0],braz[1]];}
+  const fly=nearest(at,[...fireflies].map(k=>k.split(",").map(Number)));
+  if(fly&&route.length<30){route=route.concat(bfsPath(at[0],at[1],fly[0],fly[1]));at=[fly[0],fly[1]];}
+  route=route.concat(bfsPath(at[0],at[1],keyTile.x,keyTile.y),
+                     bfsPath(keyTile.x,keyTile.y,gate.x,gate.y)).slice(0,54);
   let i=0;
   const demo=setInterval(()=>{
+    if(i===40)useHint();
+    if(i===46)useFlare();
     if(i>=route.length||won||hearts<=0){clearInterval(demo);return;}
     const [nx,ny]=route[i++];
     if(Math.abs(nx-player.x)+Math.abs(ny-player.y)===1){
@@ -1164,7 +1237,7 @@ if(params.get("autostart")==="1"){
 }
 /* small test hook: lets automated checks verify solvability headlessly */
 window.__lantern={setupLevel,bfsPath,bfsDistances,LEVELS,
-  state:()=>({W,H,grid,player,gate,keyTile,fireflies,braziers,wisps,hearts,hasKey,won,steps,score,combo,levelIndex})};
+  state:()=>({W,H,grid,player,gate,keyTile,fireflies,braziers,wisps,hearts,hasKey,won,steps,score,combo,levelIndex,flares,hints,collected})};
 requestAnimationFrame(frame);
 </script>
 </body>
