@@ -12,11 +12,15 @@ synthesized with WebAudio.
 You are the lantern-bearer in a moonlit hedge garden. Your lantern reveals
 only what is near, but the explorer's map remembers every path you uncover.
 Find the **golden key** hidden in a dead end, **light braziers** to push back
-the fog and reveal the map, gather **fireflies** for bonus score, dodge the
+the fog and reveal the map, gather **fireflies** for bonus score (chain pickups within 6 seconds for a
+**combo multiplier** with floating score popups), dodge the
 **shadow wisps** that hunt your light, then escape through the glowing
 **vermilion torii gate**. Each run is timed and every step is counted;
 finishing a level earns 1–3 stars and unlocks a larger, darker garden
-(5 levels in total).
+(5 levels in total, each with its own colour theme and falling petals;
+the final garden is guarded by the crowned **Wisp King**, a faster boss wisp).
+A light beacon marks the gate — and the key, once seen — with an edge arrow
+pointing the way when your objective is off-screen.
 
 ## How to play
 
