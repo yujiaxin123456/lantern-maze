@@ -14,8 +14,11 @@ only what is near, but the explorer's map remembers every path you uncover.
 Find the **golden key** hidden in a dead end, **light braziers** to push back
 the fog and reveal the map, gather **fireflies** for bonus score (chain pickups within 6 seconds for a
 **combo multiplier** with floating score popups), dodge the
-**shadow wisps** that hunt your light, then escape through the glowing
-**vermilion torii gate**. Each run is timed and every step is counted;
+**shadow wisps** that hunt your light — or **flare your lantern** (F, 3 per
+garden) to stun every wisp and flood the dark with light, follow a
+**golden hint trail** (H, 3 per garden) when lost, and **dash** with Shift —
+then escape through the glowing **vermilion torii gate**. Best time and
+score per garden are remembered between visits. Each run is timed and every step is counted;
 finishing a level earns 1–3 stars and unlocks a larger, darker garden
 (5 levels in total, each with its own colour theme and falling petals;
 the final garden is guarded by the crowned **Wisp King**, a faster boss wisp).
@@ -49,8 +52,11 @@ mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 | `P` or `Esc` | Pause / resume |
 | `R` | Restart level |
 | `M` | Toggle sound |
+| `Shift` (hold) | Dash |
+| `F` / `Space` | Lantern flare: reveal a wide circle, stun all wisps (3 per garden) |
+| `H` | Golden hint trail to the key / gate (3 per garden, −30 pts) |
 
-Buttons for Play, Pause, Restart level, New maze and Sound are under the board.
+Buttons for Play, Pause, Restart level, New maze, Flare, Hint trail and Sound are under the board.
 
 ## Gameplay
 
