@@ -45,6 +45,9 @@
   .stat span{display:block;margin-top:4px;color:var(--muted);
              font:700 10.5px/1.2 system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase}
   .stat.hearts b{color:#ff8f84;letter-spacing:.14em}
+  #keyState{font-size:clamp(15px,2vw,21px)}
+  #level{font-size:clamp(15px,1.9vw,20px)}
+  #score{color:#ffe2a0}
   .board{position:relative;border-radius:20px;overflow:hidden;background:#0a0820;
          border:1px solid rgba(255,215,150,.28);
          box-shadow:inset 0 0 0 1px rgba(0,0,0,.5),inset 0 0 90px rgba(0,0,0,.55)}
@@ -134,7 +137,7 @@
       <div class="hud" aria-live="polite">
         <div class="stat"><b id="level">1</b><span>Level</span></div>
         <div class="stat"><b id="timer">0:00.0</b><span>Time</span></div>
-        <div class="stat"><b id="steps">0</b><span>Steps</span></div>
+        <div class="stat"><b id="steps">0</b><span>Steps &middot; <i id="score" style="font-style:normal">0 pts</i></span></div>
         <div class="stat hearts"><b id="hearts">&#10084;&#10084;&#10084;</b><span>Lantern hearts</span></div>
         <div class="stat"><b id="flies">0 / 5</b><span>Fireflies</span></div>
         <div class="stat"><b id="keyState">Find key</b><span>Gate key</span></div>
@@ -201,7 +204,7 @@
 
 <script>
 "use strict";
-/* Lantern Maze v2 — an original, dependency-free indie maze game.
+/* Lantern Maze v3 — an original, dependency-free indie maze game.
    Procedural perfect mazes (recursive backtracker), BFS placement so the
    key / gate / fireflies / braziers are always reachable, wandering shadow
    wisps, lightable braziers, fog of war, a filling explorer's map, smooth
@@ -233,17 +236,24 @@ const hash = (x,y) => { let h=(x*374761393+y*668265263)^0x5bf03635;
 
 /* ---------- state ---------- */
 const LEVELS = [
-  {cols:15, rows:11, flies:5, wisps:1, braziers:2, name:"First Garden"},
-  {cols:18, rows:13, flies:6, wisps:2, braziers:3, name:"Moonlit Hedges"},
-  {cols:21, rows:15, flies:7, wisps:3, braziers:3, name:"The Deep Garden"},
-  {cols:24, rows:16, flies:8, wisps:4, braziers:4, name:"Wisp Hollow"},
-  {cols:27, rows:18, flies:9, wisps:5, braziers:4, name:"Lantern Keeper's Trial"}
+  {cols:15, rows:11, flies:5, wisps:1, braziers:2, name:"First Garden", short:"Garden",
+   sky:["#221a52","#17123e","#0c0926"], hedge:["#3fae8d","#24755f","#123f38"], petal:"#ffb7d5", floor:"#41345f"},
+  {cols:18, rows:13, flies:6, wisps:2, braziers:3, name:"Moonlit Hedges", short:"Moonlit",
+   sky:["#16264f","#101c40","#080f2a"], hedge:["#3d9db8","#21657e","#0f3448"], petal:"#bcd6ff", floor:"#35406b"},
+  {cols:21, rows:15, flies:7, wisps:3, braziers:3, name:"The Deep Garden", short:"Deep",
+   sky:["#2a1445","#1d0f38","#0e0724"], hedge:["#7a5fc0","#4c3690","#281a52"], petal:"#d9b8ff", floor:"#46355f"},
+  {cols:24, rows:16, flies:8, wisps:4, braziers:4, name:"Wisp Hollow", short:"Hollow",
+   sky:["#12312e","#0d2426","#06161c"], hedge:["#35b58a","#1d7a5c","#0d4234"], petal:"#8ff7e8", floor:"#2f4a4a"},
+  {cols:27, rows:18, flies:9, wisps:5, braziers:4, name:"Lantern Keeper's Trial", short:"Trial",
+   sky:["#3a1630","#28102e","#14081e"], hedge:["#c05f7a","#8a3550","#4a1a2c"], petal:"#ffd1a8", floor:"#553550"}
 ];
+const theme=()=>LEVELS[levelIndex];
 let levelIndex=0, grid=[], W=0, H=0;
 let player={x:1,y:1,px:1,py:1,face:1,moving:0};
 let startTile={x:1,y:1}, gate={x:1,y:1}, keyTile={x:1,y:1};
 let fireflies=new Set(), braziers=new Map(), wisps=[];
-let explored=new Set(), trail=new Set(), particles=[], motes=[];
+let explored=new Set(), trail=new Set(), particles=[], motes=[], popups=[], petals=[];
+let combo=0, comboUntil=0;
 let hasKey=false, steps=0, collected=0, score=0, hearts=3, invulnUntil=0, hurtFlash=0;
 let playing=false, paused=false, won=false;
 let startTime=0, elapsedBeforePause=0, finalTime=0;
@@ -326,11 +336,12 @@ function setupLevel(index,keepScore){
   const wSpots=byFar.filter(([x,y])=>dist.get(keyOf(x,y))>16);
   for(let i=0;i<cfg.wisps&&wSpots.length;i++){
     const t=wSpots[Math.floor(rng()*wSpots.length)];
-    wisps.push({x:t[0],y:t[1],px:t[0],py:t[1],tx:t[0],ty:t[1],speed:1.05+levelIndex*.16+rng()*.3,phase:rng()*9});
+    wisps.push({x:t[0],y:t[1],px:t[0],py:t[1],tx:t[0],ty:t[1],boss:levelIndex===4&&i===0,speed:(1.05+levelIndex*.16+rng()*.3)*(levelIndex===4&&i===0?1.35:1),phase:rng()*9});
   }
   player={x:1,y:1,px:1,py:1,face:1,moving:0};
   cam={x:1,y:1};
-  explored=new Set(); trail=new Set([keyOf(1,1)]); particles=[];
+  explored=new Set(); trail=new Set([keyOf(1,1)]); particles=[]; popups=[]; combo=0; comboUntil=0;
+  petals=Array.from({length:42},()=>({x:rng(),y:rng(),s:2.4+rng()*4.2,p:rng()*9,v:.014+rng()*.03}));
   motes=Array.from({length:46},()=>({x:rng(),y:rng(),s:.4+rng()*1.4,p:rng()*9}));
   hasKey=false; steps=0; collected=0; hearts=3; won=false; paused=false; invulnUntil=0; hurtFlash=0;
   pathQueue=[]; moveAnim=null; heldDir=null;
@@ -388,9 +399,22 @@ function burst(tx,ty,color,n,speed,life,size){
     particles.push({x:tx+.5,y:ty+.5,vx:Math.cos(a)*v,vy:Math.sin(a)*v-.35,
       life:life*(0.6+rng()*.7),max:life,color,size:size*(0.6+rng()*.9)});}
 }
+function popup(tx,ty,text,color){
+  popups.push({x:tx+.5,y:ty+.1,text,color:color||"#ffe2a0",life:1.5,max:1.5});
+}
+function addScore(base,x,y,label){
+  const now=performance.now();
+  combo=now<comboUntil?Math.min(8,combo+1):1; comboUntil=now+6000;
+  const pts=base*combo; score+=pts;
+  popup(x,y,"+"+pts+(combo>1?"  x"+combo+" combo!":""),combo>1?"#8ff7e8":"#ffe2a0");
+  if(label)toast(label+"  +"+pts+(combo>1?" (combo x"+combo+")":""));
+  return pts;
+}
 function updateParticles(dt){
   for(const p of particles){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy-=.25*dt;p.vx*=.985;}
   particles=particles.filter(p=>p.life>0);
+  for(const p of popups){p.life-=dt;p.y-=dt*.72;}
+  popups=popups.filter(p=>p.life>0);
 }
 
 /* ---------- movement / interaction ---------- */
@@ -407,14 +431,14 @@ function tryStep(dx,dy){
 }
 function onEnterTile(x,y){
   const k=keyOf(x,y);
-  if(fireflies.has(k)){fireflies.delete(k);collected++;score+=100;sfx.fly();
-    burst(x,y,"#8ff7e8",22,1.7,.8,3); toast("Firefly gathered  +100"); updateHud();}
+  if(fireflies.has(k)){fireflies.delete(k);collected++;sfx.fly();
+    burst(x,y,"#8ff7e8",22,1.7,.8,3); addScore(100,x,y,"Firefly gathered"); updateHud();}
   if(braziers.has(k)&&!braziers.get(k)){
-    braziers.set(k,true); score+=75; sfx.fire(); reveal(x,y,6.2);
+    braziers.set(k,true); sfx.fire(); reveal(x,y,6.2);
     burst(x,y,"#ffab4a",34,2.1,1,3.6);
-    toast("Brazier lit — the map remembers more  +75"); updateHud();}
+    addScore(75,x,y,"Brazier lit — the map remembers more"); updateHud();}
   if(!hasKey&&x===keyTile.x&&y===keyTile.y){
-    hasKey=true; score+=250; sfx.key(); burst(x,y,"#ffe95e",42,2.3,1.1,3.6);
+    hasKey=true; addScore(250,x,y,null); sfx.key(); burst(x,y,"#ffe95e",42,2.3,1.1,3.6);
     toast("Golden key found — the vermilion gate is open!");
     $("objective").innerHTML="<strong>Objective:</strong> reach the vermilion gate. Fireflies and braziers are bonus light.";
     updateHud();}
@@ -476,7 +500,7 @@ function updateWisps(dt,now){
     }
     if(playing&&!paused&&!won&&now>invulnUntil&&
        Math.hypot(player.px-w.px,player.py-w.py)<.58){
-      hearts--; invulnUntil=now+2600; hurtFlash=now+420; sfx.hurt();
+      hearts--; combo=0; comboUntil=0; invulnUntil=now+2600; hurtFlash=now+420; sfx.hurt();
       burst(player.x,player.y,"#b18cff",30,2.4,.9,3.6);
       startTime-=10000;                       /* +10 second penalty */
       const far=floorTiles().filter(([x,y])=>Math.hypot(x-player.x,y-player.y)>9);
@@ -507,7 +531,7 @@ const SX=(ox,x)=>ox+x*TILE, SY=(oy,y)=>oy+y*TILE;
 
 function drawBackground(now){
   const g=ctx.createLinearGradient(0,0,0,canvas.height);
-  g.addColorStop(0,"#221a52");g.addColorStop(.55,"#17123e");g.addColorStop(1,"#0c0926");
+  g.addColorStop(0,theme().sky[0]);g.addColorStop(.55,theme().sky[1]);g.addColorStop(1,theme().sky[2]);
   ctx.fillStyle=g;ctx.fillRect(0,0,canvas.width,canvas.height);
   /* moon with halo, top right */
   const mx=canvas.width-92,my=76;
@@ -536,7 +560,7 @@ function drawBackground(now){
 
 function drawFloorTile(px,py,x,y,seen){
   const h1=hash(x,y),h2=hash(y,x+40);
-  const base=seen?(trail.has(keyOf(x,y))?"#53406e":"#41345f"):"#171233";
+  const base=seen?(trail.has(keyOf(x,y))?"#5d4878":theme().floor):"#171233";
   ctx.fillStyle=base;ctx.fillRect(px,py,TILE+1,TILE+1);
   if(!seen)return;
   /* cobblestones: varied rounded stones with top light and bottom shade */
@@ -591,9 +615,9 @@ function drawWallTile(px,py,x,y,seen,now){
     const r=TILE*(.2+hash(x+i*3,y+i)*.15);
     const fg=ctx.createRadialGradient(bx-r*.35,by-r*.4,r*.15,bx,by,r);
     const tone=hash(x*3+i,y*11);
-    fg.addColorStop(0,tone>.5?"#3fae8d":"#35967f");
-    fg.addColorStop(.62,tone>.5?"#24755f":"#1d6653");
-    fg.addColorStop(1,"#123f38");
+    fg.addColorStop(0,theme().hedge[0]);
+    fg.addColorStop(.62,theme().hedge[1]);
+    fg.addColorStop(1,theme().hedge[2]);
     ctx.fillStyle=fg;ctx.beginPath();ctx.arc(bx,by,r,0,7);ctx.fill();
   }
   /* leaf sparkle + flowers + hanging vine on the south face */
@@ -756,7 +780,7 @@ function drawWisps(ox,oy,now){
   for(const w of wisps){
     if(!explored.has(keyOf(Math.round(w.px),Math.round(w.py))))continue;
     const x=SX(ox,w.px)+TILE/2, y=SY(oy,w.py)+TILE/2+Math.sin(now/340+w.phase)*4;
-    ctx.save();
+    ctx.save(); if(w.boss){ctx.translate(x,y);ctx.scale(1.55,1.55);ctx.translate(-x,-y);}
     const halo=ctx.createRadialGradient(x,y,2,x,y,TILE*.95);
     halo.addColorStop(0,"rgba(150,110,255,.4)");halo.addColorStop(1,"rgba(120,80,255,0)");
     ctx.fillStyle=halo;ctx.fillRect(x-TILE,y-TILE,TILE*2,TILE*2);
@@ -782,6 +806,12 @@ function drawWisps(ox,oy,now){
     ctx.beginPath();ctx.ellipse(x+8+lx,y-8+ly,3.6,5.2,0,0,7);ctx.fill();
     ctx.shadowBlur=0;ctx.fillStyle="rgba(20,12,40,.85)";
     ctx.beginPath();ctx.ellipse(x,y+TILE*.13,4.6,6.4,0,0,7);ctx.fill();   /* wail mouth */
+    if(w.boss){ /* the Wisp King wears a crooked golden crown */
+      ctx.save();ctx.translate(x,y-TILE*.52);ctx.rotate(Math.sin(now/500)*.07);
+      ctx.shadowColor="#ffd873";ctx.shadowBlur=14;ctx.fillStyle="#ffd83d";
+      ctx.beginPath();ctx.moveTo(-13,4);ctx.lineTo(-13,-8);ctx.lineTo(-6,-1);ctx.lineTo(0,-13);
+      ctx.lineTo(6,-1);ctx.lineTo(13,-8);ctx.lineTo(13,4);ctx.closePath();ctx.fill();
+      ctx.fillStyle="#ff6b5e";ctx.beginPath();ctx.arc(0,0,2.6,0,7);ctx.fill();ctx.restore();}
     ctx.restore();
   }
 }
@@ -909,6 +939,46 @@ function drawFog(ox,oy,now){
     ctx.globalAlpha=.12+.4*Math.abs(Math.sin(now/800+m.p*3));
     ctx.fillStyle="#ffe2a0";ctx.beginPath();ctx.arc(mx,my,m.s,0,7);ctx.fill();}
   ctx.globalAlpha=1;
+  /* falling petals / leaves in the theme colour, drifting over the dark */
+  for(const pt of petals){
+    const px=((pt.x+now*pt.v/90000)%1)*canvas.width+Math.sin(now/700+pt.p)*22;
+    const py=((pt.y+now*pt.v/52000)%1)*canvas.height;
+    ctx.save();ctx.translate(px,py);ctx.rotate(now/600+pt.p);
+    ctx.globalAlpha=.34+.4*Math.abs(Math.sin(now/900+pt.p*2));
+    ctx.fillStyle=theme().petal;
+    ctx.beginPath();ctx.ellipse(0,0,pt.s,pt.s*.55,0,0,7);ctx.fill();ctx.restore();}
+  ctx.globalAlpha=1;
+  /* objective beacons: a light pillar over the gate (and key once seen),
+     plus an edge arrow when the objective is off-screen */
+  const beacon=(tx,ty,color,label)=>{
+    const bx=SX(ox,tx)+TILE/2, by=SY(oy,ty)+TILE/2;
+    if(bx>-40&&bx<canvas.width+40&&by>-40&&by<canvas.height+40){
+      const bg=ctx.createLinearGradient(0,by-TILE*3.4,0,by);
+      bg.addColorStop(0,"rgba(255,255,255,0)");bg.addColorStop(1,color);
+      ctx.globalAlpha=.34+.16*Math.sin(now/380);ctx.fillStyle=bg;
+      ctx.beginPath();ctx.moveTo(bx-9,by);ctx.lineTo(bx-3,by-TILE*3.4);
+      ctx.lineTo(bx+3,by-TILE*3.4);ctx.lineTo(bx+9,by);ctx.closePath();ctx.fill();
+      ctx.globalAlpha=1;
+    }else{
+      const ex=Math.max(34,Math.min(canvas.width-34,bx)), ey=Math.max(34,Math.min(canvas.height-34,by));
+      const ang=Math.atan2(by-canvas.height/2,bx-canvas.width/2);
+      ctx.save();ctx.translate(ex,ey);ctx.rotate(ang);
+      ctx.shadowColor=color;ctx.shadowBlur=16;ctx.fillStyle=color;
+      ctx.beginPath();ctx.moveTo(17,0);ctx.lineTo(-8,-10);ctx.lineTo(-3,0);ctx.lineTo(-8,10);
+      ctx.closePath();ctx.fill();ctx.restore();
+      ctx.fillStyle="#fff2d8";ctx.font="800 11px system-ui";ctx.textAlign="center";
+      ctx.fillText(label,ex,ey+26);
+    }};
+  beacon(gate.x,gate.y,hasKey?"rgba(143,247,232,.9)":"rgba(255,120,90,.9)","GATE");
+  if(!hasKey&&explored.has(keyOf(keyTile.x,keyTile.y)))
+    beacon(keyTile.x,keyTile.y,"rgba(255,233,94,.9)","KEY");
+  /* floating score popups */
+  ctx.textAlign="center";ctx.font="800 19px system-ui";
+  for(const p of popups){
+    ctx.globalAlpha=Math.max(0,Math.min(1,p.life/p.max*1.6));
+    ctx.shadowColor="rgba(0,0,0,.8)";ctx.shadowBlur=6;ctx.fillStyle=p.color;
+    ctx.fillText(p.text,SX(ox,p.x),SY(oy,p.y));}
+  ctx.globalAlpha=1;ctx.shadowBlur=0;
 }
 function drawMinimap(){
   const t=Math.min(mini.width/W,mini.height/H),ox=(mini.width-W*t)/2,oy=(mini.height-H*t)/2;
@@ -949,11 +1019,12 @@ function draw(now){
 
 /* ---------- HUD / overlay ---------- */
 function updateHud(){
-  $("level").textContent=(levelIndex+1)+" · "+LEVELS[levelIndex].name.split(" ")[0];
+  $("level").textContent=LEVELS[levelIndex].short+" "+(levelIndex+1);
+  $("score").textContent=score+" pts"+(combo>1&&performance.now()<comboUntil?" · x"+combo:"");
   $("steps").textContent=steps;
   $("hearts").textContent="♥".repeat(Math.max(0,hearts))+"♡".repeat(Math.max(0,3-hearts));
   $("flies").textContent=collected+" / "+LEVELS[levelIndex].flies;
-  $("keyState").textContent=hasKey?"Gate open":"Find key";
+  $("keyState").textContent=hasKey?"Gate open!":"Find key";
   $("keyState").style.color=hasKey?"#8ff7e8":"#ffd873";
 }
 let overlayAction=null;
@@ -1070,7 +1141,7 @@ function frame(now){
 }
 
 /* ---------- boot + demo mode for screenshots ---------- */
-setupLevel(0,false);
+setupLevel(Math.max(0,Math.min(LEVELS.length-1,(Number(params.get("level"))||1)-1)),false);
 if(params.get("autostart")==="1"){
   hideOverlay();startPlay();showBanner();
   const route=bfsPath(1,1,keyTile.x,keyTile.y).slice(0,34);
@@ -1093,7 +1164,7 @@ if(params.get("autostart")==="1"){
 }
 /* small test hook: lets automated checks verify solvability headlessly */
 window.__lantern={setupLevel,bfsPath,bfsDistances,LEVELS,
-  state:()=>({W,H,grid,player,gate,keyTile,fireflies,braziers,wisps,hearts,hasKey,won,steps})};
+  state:()=>({W,H,grid,player,gate,keyTile,fireflies,braziers,wisps,hearts,hasKey,won,steps,score,combo,levelIndex})};
 requestAnimationFrame(frame);
 </script>
 </body>
